@@ -26,7 +26,6 @@ import py7zr
 import py7zr.io
 import rarfile
 import rawpy
-import srctools
 import structlog
 from cv2.typing import MatLike
 from mutagen import flac, id3, mp4
@@ -105,6 +104,12 @@ try:
     import pillow_jxl  # noqa: F401 # pyright: ignore
 except ImportError as e:
     logger.error('[ThumbRenderer] Could not import the "pillow_jxl" module', error=e)
+
+try:
+    import srctools
+except ImportError as e:
+    srctools = None  # pyright: ignore
+    logger.error('[ThumbRenderer] Could not import the "srctools" module', error=e)
 
 
 class _SevenZipFile(py7zr.SevenZipFile):
@@ -812,6 +817,9 @@ class ThumbRenderer(QObject):
         Args:
             filepath (Path): The path of the file.
         """
+        if srctools is None:
+            logger.error("Couldn't render VTF thumbnail, srctools not installed", filepath=filepath)
+            return None
         im: Image.Image | None = None
         try:
             with open(filepath, "rb") as f:
