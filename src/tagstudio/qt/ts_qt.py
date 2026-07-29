@@ -302,27 +302,54 @@ class QtDriver(DriverMixin, QObject):
             self.app.styleHints().setColorScheme(Qt.ColorScheme.Light)
 
         pal: QPalette = self.app.palette()
-        # BUG: Changing the palette in any way here seems to affect the accent colors of certain
-        # widgets, like QLineEdit focused borders and QComboBox highlighted items and borders.
-        # Need to figure out the cause of this.
-        if (
-            platform.system() == "Darwin" or platform.system() == "Windows"
-        ) and QGuiApplication.styleHints().colorScheme() is Qt.ColorScheme.Dark:
-            pal.setColor(QPalette.ColorGroup.Normal, QPalette.ColorRole.Window, QColor("#1e1e1e"))
-            pal.setColor(QPalette.ColorGroup.Normal, QPalette.ColorRole.Button, QColor("#1e1e1e"))
+        # Apply layered palette colors for the frosted glass design.
+        if QGuiApplication.styleHints().colorScheme() is Qt.ColorScheme.Dark:
+            pal.setColor(QPalette.ColorGroup.Normal, QPalette.ColorRole.Window, QColor("#1a1a1e"))
+            pal.setColor(QPalette.ColorGroup.Normal, QPalette.ColorRole.Button, QColor("#28282e"))
+            pal.setColor(QPalette.ColorGroup.Normal, QPalette.ColorRole.Base, QColor("#1c1c20"))
             pal.setColor(
-                QPalette.ColorGroup.Inactive, QPalette.ColorRole.ToolTipBase, QColor("#1e1e1e")
+                QPalette.ColorGroup.Normal, QPalette.ColorRole.AlternateBase, QColor("#28282e")
+            )
+            pal.setColor(QPalette.ColorGroup.Normal, QPalette.ColorRole.Text, QColor("#ebebf0"))
+            pal.setColor(
+                QPalette.ColorGroup.Normal, QPalette.ColorRole.ButtonText, QColor("#ebebf0")
+            )
+            pal.setColor(
+                QPalette.ColorGroup.Normal, QPalette.ColorRole.WindowText, QColor("#ebebf0")
+            )
+            pal.setColor(QPalette.ColorGroup.Normal, QPalette.ColorRole.Highlight, QColor("#007AFF"))
+            pal.setColor(
+                QPalette.ColorGroup.Normal,
+                QPalette.ColorRole.HighlightedText,
+                QColor("#FFFFFF"),
+            )
+            pal.setColor(QPalette.ColorGroup.Normal, QPalette.ColorRole.Accent, QColor("#007AFF"))
+            pal.setColor(
+                QPalette.ColorGroup.Inactive, QPalette.ColorRole.ToolTipBase, QColor("#26262a")
             )
             pal.setColor(
                 QPalette.ColorGroup.Inactive, QPalette.ColorRole.ToolTipText, QColor("#FFFFFF")
             )
-            pal.setColor(QPalette.ColorGroup.Inactive, QPalette.ColorRole.Window, QColor("#232323"))
-            pal.setColor(QPalette.ColorGroup.Inactive, QPalette.ColorRole.Button, QColor("#232323"))
+            pal.setColor(QPalette.ColorGroup.Inactive, QPalette.ColorRole.Window, QColor("#1e1e22"))
+            pal.setColor(QPalette.ColorGroup.Inactive, QPalette.ColorRole.Button, QColor("#26262a"))
             pal.setColor(
-                QPalette.ColorGroup.Inactive, QPalette.ColorRole.ButtonText, QColor("#666666")
+                QPalette.ColorGroup.Inactive, QPalette.ColorRole.ButtonText, QColor("#888888")
             )
         Palette.set_palette(pal)
         self.app.setPalette(pal)
+
+        # Use Monaco + Microsoft YaHei (PingFang SC as CJK fallback) across the whole UI.
+        app_font = self.app.font()
+        app_font.setFamilies(["Monaco", "Microsoft YaHei", "PingFang SC"])
+        self.app.setFont(app_font)
+
+        # Load global QSS stylesheet (frosted glass theme).
+        try:
+            from tagstudio.qt.views.stylesheets.global_theme import generate_global_qss
+
+            self.app.setStyleSheet(generate_global_qss())
+        except Exception as e:
+            logger.error("[Style] Failed to load global theme", error=e)
 
         # Handle OS signals
         self.setup_signals()

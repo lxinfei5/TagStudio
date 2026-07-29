@@ -67,10 +67,10 @@ TAG_COLORS: dict[TagColorEnum, dict[ColorType, Any]] = {
 
 UI_COLORS: dict[UiColor, dict[ColorType, Any]] = {
     UiColor.DEFAULT: {
-        ColorType.PRIMARY: "#333333",
-        ColorType.BORDER: "#555555",
+        ColorType.PRIMARY: "#3a3a3e",
+        ColorType.BORDER: "rgba(255, 255, 255, 0.12)",
         ColorType.LIGHT_ACCENT: "#FFFFFF",
-        ColorType.DARK_ACCENT: "#1e1e1e",
+        ColorType.DARK_ACCENT: "#1a1a1e",
     },
     UiColor.RED: {
         ColorType.PRIMARY: "#e22c3c",
@@ -97,8 +97,8 @@ UI_COLORS: dict[UiColor, dict[ColorType, Any]] = {
         ColorType.DARK_ACCENT: "#0d3828",
     },
     UiColor.BLUE: {
-        ColorType.PRIMARY: "#3b87f0",
-        ColorType.BORDER: "#4e95f2",
+        ColorType.PRIMARY: "#007AFF",
+        ColorType.BORDER: "#0A84FF",
         ColorType.LIGHT_ACCENT: "#aedbfa",
         ColorType.DARK_ACCENT: "#122948",
     },
@@ -109,10 +109,10 @@ UI_COLORS: dict[UiColor, dict[ColorType, Any]] = {
         ColorType.DARK_ACCENT: "#3E1555",
     },
     UiColor.THEME_DARK: {
-        ColorType.PRIMARY: "#333333",
-        ColorType.BORDER: "#555555",
+        ColorType.PRIMARY: "#3a3a3e",
+        ColorType.BORDER: "rgba(255, 255, 255, 0.12)",
         ColorType.LIGHT_ACCENT: "#FFFFFF",
-        ColorType.DARK_ACCENT: "#1e1e1e",
+        ColorType.DARK_ACCENT: "#1a1a1e",
     },
     UiColor.THEME_LIGHT: {
         ColorType.PRIMARY: "#FFFFFF",

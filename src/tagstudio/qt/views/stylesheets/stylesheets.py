@@ -50,32 +50,32 @@ def button_style() -> str:
     return f"""
     QPushButton{{
         background-color: {Theme.COLOR_BG.value};
-        border-radius: 6px;
+        border-radius: 8px;
         font-weight: 500;
         text-align: center;
-        padding: 0px 12px;
+        padding: 5px 14px;
     }}
     QPushButton::hover{{
         background-color: {Theme.COLOR_HOVER.value};
         border-style: solid;
-        border-width: 2px;
+        border-width: 1px;
         border-color: {get_ui_color(ColorType.BORDER, UiColor.THEME_DARK)};
-        padding: 0px 8px;
+        padding: 4px 13px;
     }}
     QPushButton::pressed{{
         outline: none;
-        background-color: palette(light);
+        background-color: {Theme.COLOR_PRESSED.value};
         border-style: solid;
-        border-width: 2px;
+        border-width: 1px;
         border-color: {get_ui_color(ColorType.BORDER, UiColor.THEME_DARK)};
-        padding: 0px 8px;
+        padding: 4px 13px;
     }}
     QPushButton::focus{{
         outline: none;
         border: solid;
         border-width: 2px;
         border-color: {Palette.accent()};
-        padding: 0px 8px;
+        padding: 4px 13px;
     }}
     QPushButton::disabled{{
         background-color: {Theme.COLOR_DISABLED_BG.value};
@@ -94,22 +94,21 @@ def line_edit_style_main() -> str:
     return f"""
     QLineEdit{{
         background: {bg_color};
-        border-radius: 6px;
+        border-radius: 8px;
         font-weight: 500;
-        text-align: center;
-        padding: 0px 4px;
+        padding: 5px 10px;
     }}
     QLineEdit::hover{{
         border-style: solid;
-        border-width: 2px;
+        border-width: 1px;
         border-color: {get_ui_color(ColorType.BORDER, UiColor.THEME_DARK)};
-        padding: 0px 2px;
+        padding: 4px 9px;
     }}
     QLineEdit::focus{{
         border-style: solid;
         border-width: 2px;
         border-color: {Palette.accent()};
-        padding: 0px 2px;
+        padding: 4px 9px;
     }}
     QLineEdit::disabled{{
         background-color: {Theme.COLOR_DISABLED_BG.value};
@@ -237,7 +236,7 @@ def container_style() -> str:
     """Style used for field containers."""
     return f"""
     QWidget#fieldContainer{{
-        border-radius: 4px;
+        border-radius: 8px;
     }}
     QWidget#fieldContainer::hover{{
         background-color: {Theme.COLOR_HOVER.value};
@@ -328,15 +327,11 @@ def properties_style() -> str:
 
     return f"""
     background-color: {label_bg_color};
-    color: #FFFFFF;
-    font-family: Oxanium;
-    font-weight: bold;
-    font-size: 12px;
-    border-radius: 3px;
-    padding-top: 4px;
-    padding-right: 1px;
-    padding-bottom: 1px;
-    padding-left: 1px;
+    color: rgba(255, 255, 255, 235);
+    font-weight: 600;
+    font-size: 11px;
+    border-radius: 4px;
+    padding: 2px 4px;
     """
 
 
@@ -436,7 +431,8 @@ def inset_container_style(object_name: str = "") -> str:
     return f"""
     QWidget{"#" + object_name if object_name else ""}{{
         background: {bg_color};
-        border-radius: 6px;
+        border: 1px solid {Theme.BORDER_SUBTLE.value};
+        border-radius: 8px;
         }}
     """
 

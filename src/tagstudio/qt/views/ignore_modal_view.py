@@ -34,7 +34,7 @@ class IgnoreModalView(ModalContent):
 
         self.text_edit = QPlainTextEdit()
         font = QFont()
-        font.setFamily("monospace")
+        font.setFamilies(["Monaco", "Microsoft YaHei"])
         font.setFixedPitch(True)
         font.setStyleHint(QFont.StyleHint.Monospace)
         self.text_edit.setFont(font)

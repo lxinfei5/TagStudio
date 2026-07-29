@@ -64,32 +64,28 @@ class ItemThumb(FlowWidget):
     """The thumbnail widget for a library item (Entry, Entry Group, etc.)."""
 
     small_text_style = (
-        "background-color:rgba(0, 0, 0, 192);"
-        "color:#FFFFFF;"
-        "font-family:Oxanium;"
-        "font-weight:bold;"
-        "font-size:12px;"
-        "border-radius:3px;"
-        "padding-top: 4px;"
-        "padding-right: 1px;"
-        "padding-bottom: 1px;"
-        "padding-left: 1px;"
+        "background-color:rgba(0, 0, 0, 160);"
+        "color:rgba(255, 255, 255, 235);"
+        "font-weight:600;"
+        "font-size:11px;"
+        "border-radius:4px;"
+        "padding: 2px 4px;"
     )
 
     med_text_style = (
-        "background-color:rgba(0, 0, 0, 192);"
-        "color:#FFFFFF;"
-        "font-family:Oxanium;"
-        "font-weight:bold;"
-        "font-size:18px;"
-        "border-radius:3px;"
-        "padding-top: 4px;"
-        "padding-right: 1px;"
-        "padding-bottom: 1px;"
-        "padding-left: 1px;"
+        "background-color:rgba(0, 0, 0, 160);"
+        "color:rgba(255, 255, 255, 235);"
+        "font-weight:600;"
+        "font-size:16px;"
+        "border-radius:5px;"
+        "padding: 3px 5px;"
     )
 
-    filename_style = "font-size:10px;"
+    filename_style = (
+        "font-size:10px;"
+        "color:rgba(255, 255, 255, 191);"
+        "background:transparent;"
+    )
 
     def __init__(
         self,

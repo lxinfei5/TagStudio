@@ -533,6 +533,8 @@ class MainWindow(QMainWindow):
         self.central_widget.setObjectName("central_widget")
         self.central_layout = QGridLayout(self.central_widget)
         self.central_layout.setObjectName("central_layout")
+        self.central_layout.setContentsMargins(16, 12, 16, 8)
+        self.central_layout.setVerticalSpacing(10)
 
         self.setup_search_bar()
         self.setup_extra_input_bar()
@@ -550,7 +552,7 @@ class MainWindow(QMainWindow):
         back_icon = auto_theme_overlay(back_icon, use_alpha=False)
         self.back_button.setIcon(QPixmap.fromImage(ImageQt.ImageQt(back_icon)))
         self.back_button.setObjectName("back_button")
-        self.back_button.setMinimumSize(QSize(32, 32))
+        self.back_button.setMinimumSize(QSize(32, 36))
         self.back_button.setMaximumSize(QSize(32, 16777215))
         self.search_bar_layout.addWidget(self.back_button)
 
@@ -560,14 +562,14 @@ class MainWindow(QMainWindow):
         self.forward_button.setIcon(QPixmap.fromImage(ImageQt.ImageQt(forward_icon)))
         self.forward_button.setIconSize(QSize(16, 16))
         self.forward_button.setObjectName("forward_button")
-        self.forward_button.setMinimumSize(QSize(32, 32))
+        self.forward_button.setMinimumSize(QSize(32, 36))
         self.forward_button.setMaximumSize(QSize(32, 16777215))
         self.search_bar_layout.addWidget(self.forward_button)
 
         self.search_field = QLineEdit(self.central_widget)
         self.search_field.setPlaceholderText(Translations["home.search_entries"])
         self.search_field.setObjectName("search_field")
-        self.search_field.setMinimumSize(QSize(0, 32))
+        self.search_field.setMinimumSize(QSize(0, 36))
         self.search_field_completion_list = QStringListModel()
         self.search_field_completer = QCompleter(
             self.search_field_completion_list, self.search_field
@@ -578,7 +580,7 @@ class MainWindow(QMainWindow):
 
         self.search_button = QPushButton(Translations["home.search"], self.central_widget)
         self.search_button.setObjectName("search_button")
-        self.search_button.setMinimumSize(QSize(0, 32))
+        self.search_button.setMinimumSize(QSize(0, 36))
         self.search_bar_layout.addWidget(self.search_button)
 
         self.central_layout.addLayout(self.search_bar_layout, 3, 0, 1, 1)
@@ -656,7 +658,7 @@ class MainWindow(QMainWindow):
 
         self.content_splitter = QSplitter()
         self.content_splitter.setObjectName("content_splitter")
-        self.content_splitter.setHandleWidth(12)
+        self.content_splitter.setHandleWidth(1)
 
         self.setup_entry_list(driver)
         self.setup_preview_panel(driver)
@@ -685,7 +687,8 @@ class MainWindow(QMainWindow):
         self.thumb_grid = QWidget()
         self.thumb_grid.setObjectName("thumb_grid")
         self.thumb_layout = ThumbGridLayout(driver, self.entry_scroll_area)
-        self.thumb_layout.setSpacing(min(self.thumb_size // 10, 12))
+        self.thumb_layout.setSpacing(8)
+        self.thumb_layout.setContentsMargins(16, 16, 16, 16)
         self.thumb_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.thumb_grid.setLayout(self.thumb_layout)
         self.entry_scroll_area.setWidget(self.thumb_grid)

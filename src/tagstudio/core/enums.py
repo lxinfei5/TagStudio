@@ -32,16 +32,39 @@ class TagClickActionOption(enum.IntEnum):
 
 
 class Theme(enum.StrEnum):
-    COLOR_BG_DARK = "#65000000"
-    COLOR_BG_LIGHT = "#22000000"
-    COLOR_DARK_LABEL = "#DD000000"
-    COLOR_BG = "#65000000"
+    """UI theme colors — macOS frosted glass inspired layered palette."""
 
-    COLOR_HOVER = "#65444444"
-    COLOR_PRESSED = "#65777777"
-    COLOR_DISABLED_BG = "#30000000"
+    # Legacy compatibility values (updated to new palette)
+    COLOR_BG_DARK = "rgba(22, 22, 26, 240)"
+    COLOR_BG_LIGHT = "rgba(0, 0, 0, 10)"
+    COLOR_DARK_LABEL = "rgba(0, 0, 0, 191)"
+    COLOR_BG = "rgba(255, 255, 255, 13)"
+
+    COLOR_HOVER = "rgba(255, 255, 255, 15)"
+    COLOR_PRESSED = "rgba(255, 255, 255, 26)"
+    COLOR_DISABLED_BG = "rgba(255, 255, 255, 8)"
     COLOR_FORBIDDEN = "#65F39CAA"
     COLOR_FORBIDDEN_BG = "#65440D12"
+
+    # New layered surface colors (dark mode)
+    WINDOW_BG = "#1a1a1e"
+    SIDEBAR_BG = "rgba(40, 40, 46, 200)"
+    CONTENT_BG = "rgba(28, 28, 32, 240)"
+    CARD_BG = "rgba(50, 50, 56, 180)"
+    SELECTED_BG = "rgba(0, 122, 255, 51)"
+
+    # Borders
+    BORDER_SUBTLE = "rgba(255, 255, 255, 20)"
+    BORDER_FOCUS = "#007AFF"
+
+    # Text
+    TEXT_PRIMARY = "rgba(255, 255, 255, 235)"
+    TEXT_SECONDARY = "rgba(255, 255, 255, 140)"
+
+    # Accent
+    ACCENT = "#007AFF"
+    ACCENT_HOVER = "#0A84FF"
+    ACCENT_PRESSED = "#0060DF"
 
 
 class OpenStatus(enum.IntEnum):

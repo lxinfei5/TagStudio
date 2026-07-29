@@ -224,7 +224,9 @@ class MediaPlayer(QGraphicsView):
         sub_layout.addStretch()
 
         self.position_label = QLabel("0:00")
-        self.position_label.setStyleSheet("color: white; font-family: Oxanium; font-weight:bold;")
+        self.position_label.setStyleSheet(
+            'color: white; font-family: Monaco, "Microsoft YaHei"; font-weight:bold;'
+        )
         sub_layout.addWidget(self.position_label)
         root_layout.setAlignment(self.position_label, Qt.AlignmentFlag.AlignRight)
         self.position_label.hide()
