@@ -989,6 +989,84 @@ class Library:
             entries = dict((e.id, e) for e in session.scalars(statement))
             return [entries[id] for id in entry_ids]
 
+    def get_entry_dates(self, entry_ids: Sequence[int]) -> dict[int, datetime | None]:
+        """Return a mapping of entry IDs to their date_modified values.
+
+        Args:
+            entry_ids: The entry IDs to look up.
+
+        Returns:
+            A mapping of entry ID to date_modified. IDs without an entry in
+            the library map to None.
+        """
+        dates: dict[int, datetime | None] = dict.fromkeys(entry_ids)
+        with Session(self.engine) as session:
+            for index in range(0, len(entry_ids), MAX_SQL_VARIABLES):
+                chunk = entry_ids[index : index + MAX_SQL_VARIABLES]
+                rows = session.execute(
+                    select(Entry.id, Entry.date_modified).where(Entry.id.in_(chunk))
+                ).all()
+                dates.update({row[0]: row[1] for row in rows})
+        return dates
+
+    def count_missing_date_modified(self) -> int:
+        """Return the number of entries without a date_modified value."""
+        with Session(self.engine) as session:
+            return (
+                session.scalar(
+                    select(func.count()).select_from(Entry).where(Entry.date_modified.is_(None))
+                )
+                or 0
+            )
+
+    def backfill_date_modified(self) -> Iterator[int]:
+        """Fill missing date_modified values from the files' mtimes.
+
+        Stat each file backing an entry whose date_modified is NULL and update
+        the database in batches. Files missing from disk keep their NULL value
+        and are retried on the next run.
+
+        Yields:
+            The number of entries processed so far.
+        """
+        with Session(self.engine) as session:
+            rows = session.execute(
+                select(Entry.id, Entry.path).where(Entry.date_modified.is_(None)).order_by(Entry.id)
+            ).all()
+
+        total = len(rows)
+        if total == 0:
+            return
+
+        batch: list[dict] = []
+        processed = 0
+        for entry_id, path in rows:
+            if self.library_dir is None:
+                # The library was closed while backfilling; stop cleanly.
+                # Uncommitted batches are retried on the next backfill.
+                return
+            try:
+                mtime = datetime.fromtimestamp((unwrap(self.library_dir) / path).stat().st_mtime)
+            except OSError:
+                mtime = None
+            if mtime is not None:
+                batch.append({"id": entry_id, "date_modified": mtime})
+            processed += 1
+            if len(batch) >= 500:
+                self.__commit_date_modified(batch)
+                yield processed
+                batch = []
+
+        if batch:
+            self.__commit_date_modified(batch)
+        yield processed
+
+    def __commit_date_modified(self, values: list[dict]) -> None:
+        """Write a batch of date_modified updates keyed by entry ID."""
+        with Session(self.engine) as session:
+            session.execute(update(Entry), values)
+            session.commit()
+
     def get_entries_full(self, entry_ids: list[int] | set[int]) -> Iterator[Entry]:
         """Load entry and join with all joins and all tags."""
         with Session(self.engine) as session:
@@ -1211,18 +1289,24 @@ class Library:
 
             statement = statement.distinct(Entry.id)
 
-            sort_on: ColumnExpressionArgument = Entry.id
+            sort_ons: list[ColumnExpressionArgument] = [Entry.id]
             match search.sorting_mode:
                 case SortingModeEnum.DATE_ADDED:
-                    sort_on = Entry.id
+                    sort_ons = [Entry.id]
+                case SortingModeEnum.DATE_MODIFIED:
+                    # Tie-break on id so entries with identical mtimes (e.g. batch
+                    # copies) keep a deterministic order between queries.
+                    sort_ons = [Entry.date_modified, Entry.id]
                 case SortingModeEnum.FILE_NAME:
-                    sort_on = func.lower(Entry.filename)
+                    sort_ons = [func.lower(Entry.filename)]
                 case SortingModeEnum.PATH:
-                    sort_on = func.lower(Entry.path)
+                    sort_ons = [func.lower(Entry.path)]
                 case SortingModeEnum.RANDOM:
-                    sort_on = func.sin(Entry.id * search.random_seed)
+                    sort_ons = [func.sin(Entry.id * search.random_seed)]
 
-            statement = statement.order_by(asc(sort_on) if search.ascending else desc(sort_on))
+            statement = statement.order_by(
+                *(asc(sort_on) if search.ascending else desc(sort_on) for sort_on in sort_ons)
+            )
 
             logger.info(
                 "searching library",

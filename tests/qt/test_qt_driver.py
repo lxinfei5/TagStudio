@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 
-from tagstudio.core.library.alchemy.enums import BrowsingState
+from unittest.mock import call
+
+from tagstudio.core.library.alchemy.enums import BrowsingState, SortingModeEnum
 from tagstudio.core.utils.types import unwrap
 from tagstudio.qt.ts_qt import QtDriver
 
@@ -52,3 +54,64 @@ def test_close_library(qt_driver: QtDriver):
     # close library again to see there's no error
     qt_driver.close_library()
     qt_driver.close_library(is_shutdown=True)
+
+
+class TestDateSectionSorting:
+    def test_date_modified_sorting_builds_sections(self, qt_driver: QtDriver):
+        qt_driver.update_browsing_state()
+
+        layout = qt_driver.main_window.thumb_layout
+        assert qt_driver.browsing_history.current.sorting_mode is SortingModeEnum.DATE_MODIFIED
+        assert layout._sections is not None
+        assert [len(s.entry_ids) for s in layout._sections] == [2]
+
+    def test_switching_sorting_mode_closes_sections_cleanly(self, qt_driver: QtDriver):
+        qt_driver.update_browsing_state()
+        layout = qt_driver.main_window.thumb_layout
+        assert layout._sections is not None
+
+        qt_driver.update_browsing_state(
+            qt_driver.browsing_history.current.with_sorting_mode(SortingModeEnum.FILE_NAME)
+        )
+
+        assert qt_driver.browsing_history.current.sorting_mode is SortingModeEnum.FILE_NAME
+        assert layout._sections is None
+        assert all(header.isHidden() for header in layout._section_headers)
+
+
+class TestFolderNavigation:
+    def test_folder_selected_callback_filters_by_folder(self, qt_driver: QtDriver):
+        qt_driver.folder_selected_callback("one")
+
+        assert qt_driver.browsing_history.current.query == 'path:"one/*"'
+        assert len(qt_driver.frame_content) == 1
+        entry = unwrap(qt_driver.lib.get_entry_full(qt_driver.frame_content[0]))
+        assert entry.path.as_posix() == "one/two/bar.md"
+
+    def test_folder_selected_callback_updates_search_field(self, qt_driver: QtDriver):
+        qt_driver.folder_selected_callback("one")
+
+        # The callback sets the query, and update_browsing_state syncs it back.
+        calls = qt_driver.main_window.search_field.setText.call_args_list
+        assert all(c == call('path:"one/*"') for c in calls)
+
+    def test_folder_selected_callback_replaces_previous_folder(self, qt_driver: QtDriver):
+        qt_driver.folder_selected_callback("one")
+        qt_driver.folder_selected_callback("nonexistent")
+
+        assert qt_driver.browsing_history.current.query == 'path:"nonexistent/*"'
+        assert len(qt_driver.frame_content) == 0
+
+    def test_folder_selected_callback_root_restores_all(self, qt_driver: QtDriver):
+        qt_driver.folder_selected_callback("one")
+        qt_driver.folder_selected_callback("")
+
+        assert qt_driver.browsing_history.current.query == ""
+        assert len(qt_driver.frame_content) == 2
+
+    def test_folder_selected_callback_combines_with_existing_query(self, qt_driver: QtDriver):
+        qt_driver.update_browsing_state(BrowsingState.from_search_query('path:"one/*"'))
+        qt_driver.folder_selected_callback("one")
+
+        # Selecting the same folder again must not stack duplicate path terms.
+        assert qt_driver.browsing_history.current.query == 'path:"one/*"'

@@ -72,6 +72,7 @@ class ItemType(enum.Enum):
 
 class SortingModeEnum(enum.Enum):
     DATE_ADDED = "file.date_added"
+    DATE_MODIFIED = "file.date_modified"
     FILE_NAME = "generic.filename"
     PATH = "file.path"
     RANDOM = "sorting.mode.random"
@@ -83,7 +84,7 @@ class BrowsingState:
 
     page_index: int = 0
     page_positions: dict[int, int] = field(default_factory=dict)
-    sorting_mode: SortingModeEnum = SortingModeEnum.DATE_ADDED
+    sorting_mode: SortingModeEnum = SortingModeEnum.DATE_MODIFIED
     ascending: bool = False
     random_seed: float = 0
 

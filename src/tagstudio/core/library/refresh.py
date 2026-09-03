@@ -16,6 +16,7 @@ from tagstudio.core.library.alchemy.library import Library
 from tagstudio.core.library.alchemy.models import Entry
 from tagstudio.core.library.ignore import PATH_GLOB_FLAGS, Ignore, ignore_to_glob
 from tagstudio.core.utils.silent_subprocess import silent_run  # pyright: ignore
+from tagstudio.core.utils.types import unwrap
 
 logger = structlog.get_logger(__name__)
 
@@ -42,12 +43,20 @@ class RefreshTracker:
                     path=entry_path,
                     fields=[],
                     date_added=dt.now(),
+                    date_modified=self.__file_mtime(entry_path),
                 )
                 for entry_path in self.files_not_in_library[index:end]
             ]
             self.library.add_entries(entries)
             index = end
         self.files_not_in_library = []
+
+    def __file_mtime(self, entry_path: Path) -> dt | None:
+        """Return the modification time of a file relative to the library."""
+        try:
+            return dt.fromtimestamp((unwrap(self.library.library_dir) / entry_path).stat().st_mtime)
+        except OSError:
+            return None
 
     def refresh_dir(self, library_dir: Path, force_internal_tools: bool = False) -> Iterator[int]:
         """Scan a directory for files, and add those relative filenames to internal variables.

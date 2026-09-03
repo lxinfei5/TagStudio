@@ -46,9 +46,11 @@ from tagstudio.core.enums import AppCacheItems, MacroID, ShowFilepathOption
 from tagstudio.core.library.alchemy.enums import BrowsingState, SortingModeEnum
 from tagstudio.core.library.alchemy.library import Library, LibraryStatus
 from tagstudio.core.library.alchemy.models import Entry
+from tagstudio.core.library.date_sections import DateSection, build_date_sections, sections_enabled
 from tagstudio.core.library.ignore import Ignore
 from tagstudio.core.library.refresh import RefreshTracker
 from tagstudio.core.media_types import MediaCategories
+from tagstudio.core.query_lang.transform import with_folder_filter
 from tagstudio.core.query_lang.util import ParsingError
 from tagstudio.core.ts_core import TagStudioCore
 from tagstudio.core.utils.ffmpeg_status import FfmpegStatus, FfprobeStatus
@@ -317,7 +319,9 @@ class QtDriver(DriverMixin, QObject):
             pal.setColor(
                 QPalette.ColorGroup.Normal, QPalette.ColorRole.WindowText, QColor("#ebebf0")
             )
-            pal.setColor(QPalette.ColorGroup.Normal, QPalette.ColorRole.Highlight, QColor("#007AFF"))
+            pal.setColor(
+                QPalette.ColorGroup.Normal, QPalette.ColorRole.Highlight, QColor("#007AFF")
+            )
             pal.setColor(
                 QPalette.ColorGroup.Normal,
                 QPalette.ColorRole.HighlightedText,
@@ -694,26 +698,14 @@ class QtDriver(DriverMixin, QObject):
         # in a global dict for methods to access for different DPIs.
         # adj_font_size = math.floor(12 * self.main_window.devicePixelRatio())
 
-        def _update_browsing_state():
-            try:
-                self.update_browsing_state(
-                    BrowsingState.from_search_query(self.main_window.search_field.text())
-                    .with_sorting_mode(self.main_window.sorting_mode)
-                    .with_sorting_direction(self.main_window.sorting_direction)
-                    .with_show_hidden_entries(self.main_window.show_hidden_entries)
-                )
-            except ParsingError as e:
-                self.main_window.status_bar.showMessage(
-                    f"{Translations['status.results.invalid_syntax']} "
-                    f'"{self.main_window.search_field.text()}"'
-                )
-                logger.error("[QtDriver] Could not update BrowsingState", error=e)
-
         # Search Button
-        self.main_window.search_button.clicked.connect(_update_browsing_state)
+        self.main_window.search_button.clicked.connect(lambda: self.update_from_search_field())
 
         # Search Field
-        self.main_window.search_field.returnPressed.connect(_update_browsing_state)
+        self.main_window.search_field.returnPressed.connect(lambda: self.update_from_search_field())
+
+        # Folder Tree Panel
+        self.main_window.folder_tree_panel.folder_selected.connect(self.folder_selected_callback)
 
         # Sorting Dropdowns
         self.main_window.sorting_mode_combobox.setCurrentIndex(
@@ -838,6 +830,7 @@ class QtDriver(DriverMixin, QObject):
             self.library_info_window.close()
 
         self.main_window.thumb_layout.set_entries([])
+        self.main_window.folder_tree_panel.rebuild()
         self.main_window.preview_panel.set_selection(self.selected)
         self.main_window.toggle_landing_page(enabled=True)
         self.main_window.pagination.setHidden(True)
@@ -1156,6 +1149,7 @@ class QtDriver(DriverMixin, QObject):
                 pw.deleteLater(),
                 # refresh the library only when new items are added
                 files_count and self.update_browsing_state(),
+                self.main_window.folder_tree_panel.rebuild(),
             )
         )
         QThreadPool.globalInstance().start(r)
@@ -1436,10 +1430,58 @@ class QtDriver(DriverMixin, QObject):
         page = self.browsing_history.current.page_index
         start = page * page_size
         end = min(start + page_size, len(self.frame_content))
+        page_ids = self.frame_content[start:end]
 
-        self.main_window.thumb_layout.set_entries(self.frame_content[start:end])
+        # Grouping is bound to the sorting mode (see sections_enabled).
+        sections: list[DateSection] | None = None
+        if sections_enabled(self.browsing_history.current.sorting_mode):
+            sections = build_date_sections(page_ids, self.lib.get_entry_dates(page_ids))
+
+        self.main_window.thumb_layout.set_entries(page_ids, sections)
         self.main_window.thumb_layout.update()
         self.main_window.update()
+
+    def update_from_search_field(self, query: str | None = None) -> None:
+        """Update the browsing state from the search field.
+
+        Args:
+            query: An explicit query to use instead of the search field's text.
+        """
+        if query is None:
+            query = self.main_window.search_field.text()
+        try:
+            self.update_browsing_state(
+                BrowsingState.from_search_query(query)
+                .with_sorting_mode(self.main_window.sorting_mode)
+                .with_sorting_direction(self.main_window.sorting_direction)
+                .with_show_hidden_entries(self.main_window.show_hidden_entries)
+            )
+        except ParsingError as e:
+            self.main_window.status_bar.showMessage(
+                f'{Translations["status.results.invalid_syntax"]} "{query}"'
+            )
+            logger.error("[QtDriver] Could not update BrowsingState", error=e)
+
+    def folder_selected_callback(self, folder: str) -> None:
+        """Filter the grid by a folder selected in the folder tree panel."""
+        logger.info("Folder Selected", folder=folder)
+        query = with_folder_filter(self.browsing_history.current.query or "", folder or None)
+        self.update_from_search_field(query)
+
+    def backfill_date_modified_callback(self) -> None:
+        """Backfill missing date_modified values in a background thread."""
+        if self.lib.count_missing_date_modified() == 0:
+            return
+
+        iterator = FunctionIterator(self.lib.backfill_date_modified)
+        iterator.value.connect(
+            lambda count: self.main_window.status_bar.showMessage(
+                Translations.format("status.backfilling_dates", count=count)
+            )
+        )
+        runnable = CustomRunnable(iterator.run)
+        runnable.done.connect(lambda: self.update_browsing_state())
+        QThreadPool.globalInstance().start(runnable)
 
     def update_badges(self, badge_values: dict[BadgeType, bool], origin_id: int, add_tags=True):
         """Update the tag badges for item_thumbs.
@@ -1737,6 +1779,9 @@ class QtDriver(DriverMixin, QObject):
             ascending=self.main_window.sorting_direction,
         )
         self.update_browsing_state(initial_state)
+
+        self.main_window.folder_tree_panel.rebuild()
+        self.backfill_date_modified_callback()
 
         self.main_window.toggle_landing_page(enabled=False)
         return open_status

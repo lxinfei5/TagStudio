@@ -4,6 +4,7 @@
 
 import math
 import time
+from bisect import bisect_right
 from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, override
@@ -15,7 +16,13 @@ from PySide6.QtWidgets import QLayout, QLayoutItem, QScrollArea
 from tagstudio.core.constants import TAG_ARCHIVED, TAG_FAVORITE
 from tagstudio.core.library.alchemy.enums import ItemType
 from tagstudio.core.library.alchemy.models import Entry
+from tagstudio.core.library.date_sections import (
+    DateSection,
+    SectionGeometry,
+    compute_section_geometry,
+)
 from tagstudio.core.utils.types import unwrap
+from tagstudio.qt.mixed.date_section_header import DateSectionHeader
 from tagstudio.qt.mixed.item_thumb import BadgeType, ItemThumb
 from tagstudio.qt.qt_file_renderer import QtFileRenderer
 
@@ -48,6 +55,12 @@ class ThumbGridLayout(QLayout):
         self._renderer.updated.connect(self._on_rendered)
         self._render_cutoff: float = 0.0
 
+        # Dated sections (Google Photos style) or None for a flat grid.
+        self._sections: list[DateSection] | None = None
+        self._section_headers: list[DateSectionHeader] = []
+        self._section_geometry_cache: tuple[tuple, list[SectionGeometry]] | None = None
+        self._section_starts: list[int] = []
+
         # _entry_ids[StartIndex:EndIndex], per_row
         self._last_page_update: tuple[int, int, int] | None = None
 
@@ -56,7 +69,13 @@ class ThumbGridLayout(QLayout):
     def scroll_to(self, entry_id: int):
         self._scroll_to = entry_id
 
-    def set_entries(self, entry_ids: list[int]):
+    def set_entries(self, entry_ids: list[int], sections: list[DateSection] | None = None):
+        """Set the entries to display, optionally grouped into dated sections.
+
+        Rendering stays virtualized regardless of grouping: only the rows
+        around the viewport are fetched and rendered, so a single section may
+        hold tens of thousands of entries without performance impact.
+        """
         self.scroll_area.verticalScrollBar().setValue(0)
 
         self._entry_ids = entry_ids
@@ -68,6 +87,7 @@ class ThumbGridLayout(QLayout):
         self._render_results.clear()
         self.driver.thumb_job_queue.queue.clear()
         self._render_cutoff = time.time()
+        self._set_sections(sections)
 
         base_size: tuple[int, int] = (
             self.driver.main_window.thumb_size,
@@ -89,6 +109,14 @@ class ThumbGridLayout(QLayout):
         )
 
         self._last_page_update = None
+
+    def _set_sections(self, sections: list[DateSection] | None) -> None:
+        """Activate dated sections, or cleanly deactivate them when None."""
+        if sections:
+            assert sum(len(s.entry_ids) for s in sections) == len(self._entry_ids)
+        self._sections = sections if sections else None
+        self._section_geometry_cache = None
+        self._hide_section_headers()
 
     def update_selected(self):
         for item_thumb in self._item_thumbs:
@@ -186,7 +214,109 @@ class ThumbGridLayout(QLayout):
         per_row, _, height_offset = self._size(width)
         if per_row == 0:
             return height_offset
+        geometry = self._section_geometry(per_row, height_offset)
+        if geometry:
+            return geometry[-1].y + geometry[-1].height
         return math.ceil(len(self._entry_ids) / per_row) * height_offset
+
+    def _section_geometry(self, per_row: int, height_offset: int) -> list[SectionGeometry]:
+        """Return the cached section geometry for the current grid metrics."""
+        if self._sections is None:
+            return []
+        key = (per_row, height_offset, self.spacing())
+        if self._section_geometry_cache is None or self._section_geometry_cache[0] != key:
+            geometry = compute_section_geometry(
+                self._sections,
+                per_row,
+                height_offset,
+                DateSectionHeader.HEADER_HEIGHT,
+                self.spacing(),
+            )
+            self._section_geometry_cache = (key, geometry)
+            self._section_starts = [g.start for g in geometry]
+        return self._section_geometry_cache[1]
+
+    def _section_of(self, index: int, geometry: list[SectionGeometry]) -> SectionGeometry | None:
+        """Return the section containing a flat entry index, or None."""
+        if not geometry:
+            return None
+        return geometry[bisect_right(self._section_starts, index) - 1]
+
+    def _entry_y(
+        self, index: int, geometry: list[SectionGeometry], per_row: int, height_offset: int
+    ) -> int:
+        """Return the vertical position of a flat entry index."""
+        section = self._section_of(index, geometry)
+        if section is None:
+            return (index // per_row) * height_offset
+        return section.grid_y + ((index - section.start) // per_row) * height_offset
+
+    def _entry_column(self, index: int, geometry: list[SectionGeometry], per_row: int) -> int:
+        """Return the grid column of a flat entry index."""
+        section = self._section_of(index, geometry)
+        local = index - section.start if section else index
+        return local % per_row
+
+    def _visible_flat_range(
+        self,
+        geometry: list[SectionGeometry],
+        per_row: int,
+        height_offset: int,
+        view_height: int,
+        offset: int,
+    ) -> tuple[int, int]:
+        """Return the flat entry index range visible in the viewport."""
+        top, bottom = offset, offset + view_height
+        start: int | None = None
+        end: int | None = None
+        for section in geometry:
+            if section.y + section.height < top or section.y > bottom:
+                continue
+            first_row = max(0, (top - section.grid_y) // height_offset)
+            last_row = (bottom - section.grid_y + height_offset - 1) // height_offset - 1
+            last_row = min(last_row, -(-section.count // per_row) - 1)
+            if last_row < first_row:
+                # Only the header is visible.
+                continue
+            range_start = section.start + first_row * per_row
+            range_end = section.start + min(section.count, (last_row + 1) * per_row)
+            start = range_start if start is None else min(start, range_start)
+            end = range_end if end is None else max(end, range_end)
+        if start is None or end is None:
+            return 0, 0
+        return start, end
+
+    def _section_header(self, index: int) -> DateSectionHeader:
+        """Return a pooled section header widget by visible position."""
+        while index >= len(self._section_headers):
+            self._section_headers.append(DateSectionHeader(unwrap(self.parentWidget())))
+        return self._section_headers[index]
+
+    def _hide_section_headers(self) -> None:
+        for header in self._section_headers:
+            header.setHidden(True)
+
+    def _place_section_headers(
+        self,
+        geometry: list[SectionGeometry],
+        offset: int,
+        view_height: int,
+        width: int,
+    ) -> None:
+        """Position the headers of sections intersecting the viewport."""
+        preroll = DateSectionHeader.HEADER_HEIGHT * 3
+        top, bottom = offset - preroll, offset + view_height + preroll
+        visible_count = 0
+        for index, section in enumerate(geometry):
+            if section.y + section.height < top or section.y > bottom:
+                continue
+            header = self._section_header(visible_count)
+            header.set_section(self._sections[index].day, section.count)  # pyright: ignore[reportOptionalSubscript]
+            header.setHidden(False)
+            header.setGeometry(QRect(0, section.y, width, DateSectionHeader.HEADER_HEIGHT))
+            visible_count += 1
+        for header in self._section_headers[visible_count:]:
+            header.setHidden(True)
 
     @override
     def setGeometry(self, arg__1: QRect) -> None:
@@ -195,15 +325,18 @@ class ThumbGridLayout(QLayout):
         if len(self._entry_ids) == 0:
             for item in self._item_thumbs:
                 item.setGeometry(32_000, 32_000, 0, 0)
+            self._hide_section_headers()
             return
 
         per_row, width_offset, height_offset = self._size(rect.right())
+        geometry = self._section_geometry(per_row, height_offset)
         view_height = self.parentWidget().parentWidget().height()
+        visible_rows = max(1, math.ceil(view_height / height_offset))
         offset = self.scroll_area.verticalScrollBar().value()
         if self._scroll_to is not None:
             try:
                 index = self._entry_ids.index(self._scroll_to)
-                value = (index // per_row) * height_offset
+                value = self._entry_y(index, geometry, per_row, height_offset)
                 self.scroll_area.verticalScrollBar().setMaximum(value)
                 self.scroll_area.verticalScrollBar().setSliderPosition(value)
                 offset = value
@@ -211,20 +344,24 @@ class ThumbGridLayout(QLayout):
                 pass
             self._scroll_to = None
 
-        visible_rows = math.ceil((view_height + (offset % height_offset)) / height_offset)
-        offset = int(offset / height_offset)
-        start = offset * per_row
-        end = start + (visible_rows * per_row)
+        if geometry:
+            start, end = self._visible_flat_range(
+                geometry, per_row, height_offset, view_height, offset
+            )
+            self._place_section_headers(geometry, offset, view_height, rect.width())
+        else:
+            # Account for a partially visible first row when scrolled mid-row.
+            visible_rows = math.ceil((view_height + (offset % height_offset)) / height_offset)
+            offset = int(offset / height_offset)
+            start = offset * per_row
+            end = start + (visible_rows * per_row)
 
         first_visible = self._entry_ids[start] if 0 <= start < len(self._entry_ids) else None
         self.visible_changed.emit(first_visible)
 
         # Load closest off screen rows
-        start -= per_row * 3
-        end += per_row * 3
-
-        start = max(0, start)
-        end = min(len(self._entry_ids), end)
+        start = max(0, start - per_row * 3)
+        end = min(len(self._entry_ids), end + per_row * 3)
         if (start, end, per_row) == self._last_page_update:
             return
         self._last_page_update = (start, end, per_row)
@@ -275,13 +412,12 @@ class ThumbGridLayout(QLayout):
                 self._fetch_entries(ids)
 
             entry = self._entries[entry_id]
-            row = int(i / per_row)
             self._entry_items[entry_id] = item_index
             item_thumb = self._item_thumb(item_index)
             item = self._items[item_index]
-            col = i % per_row
+            col = self._entry_column(i, geometry, per_row)
             item_x = width_offset * col
-            item_y = height_offset * row
+            item_y = self._entry_y(i, geometry, per_row, height_offset)
             item_thumb.setGeometry(QRect(QPoint(item_x, item_y), item.sizeHint()))
             file_path = unwrap(self.driver.lib.library_dir) / entry.path
             item_thumb.set_item(entry)

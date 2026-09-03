@@ -39,6 +39,7 @@ from tagstudio.core.enums import ShowFilepathOption
 from tagstudio.core.library.alchemy.enums import SortingModeEnum
 from tagstudio.qt.controllers.preview_panel_controller import PreviewPanel
 from tagstudio.qt.helpers.color_overlay import auto_theme_overlay
+from tagstudio.qt.mixed.folder_tree_panel import FolderTreePanel
 from tagstudio.qt.mixed.landing import LandingWidget
 from tagstudio.qt.mixed.pagination import Pagination
 from tagstudio.qt.mnemonics import assign_mnemonics
@@ -480,6 +481,7 @@ class MainWindow(QMainWindow):
         # initialized in setup_content
         self.content_layout: QHBoxLayout
         self.content_splitter: QSplitter
+        self.folder_tree_panel: FolderTreePanel
 
         # initialized in setup_entry_list
         self.entry_list_container: QWidget
@@ -660,10 +662,16 @@ class MainWindow(QMainWindow):
         self.content_splitter.setObjectName("content_splitter")
         self.content_splitter.setHandleWidth(1)
 
+        self.folder_tree_panel = FolderTreePanel(driver)
+        self.folder_tree_panel.setMinimumWidth(180)
+        self.folder_tree_panel.setMaximumWidth(420)
+        self.content_splitter.addWidget(self.folder_tree_panel)
+
         self.setup_entry_list(driver)
         self.setup_preview_panel(driver)
 
-        self.content_splitter.setStretchFactor(0, 1)
+        self.content_splitter.setStretchFactor(1, 1)
+        self.content_splitter.setSizes([220, 720, 380])
         self.content_layout.addWidget(self.content_splitter)
 
         self.central_layout.addLayout(self.content_layout, 10, 0, 1, 1)
